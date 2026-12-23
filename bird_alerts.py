@@ -4,7 +4,7 @@ import requests
 
 API_KEY = os.environ["EBIRD_API_KEY"]
 
-# Upper Cumberland counties and eBird region codes
+# Upper Cumberland counties
 COUNTIES = {
     "Cannon": "US-TN-015",
     "Clay": "US-TN-027",
@@ -30,8 +30,9 @@ observations = {}
 total_retrieved = 0
 
 print("UPPER CUMBERLAND BIRD ALERT SYSTEM")
-print("=" * 50)
+print("=" * 60)
 
+# Retrieve notable observations from each county
 for county, region in COUNTIES.items():
 
     url = (
@@ -60,7 +61,7 @@ for county, region in COUNTIES.items():
 
     for bird in records:
 
-        # Prevent duplicate observations
+        # Identify individual observations
         key = (
             bird.get("subID"),
             bird.get("speciesCode"),
@@ -72,26 +73,85 @@ for county, region in COUNTIES.items():
             bird["county"] = county
             observations[key] = bird
 
-print("=" * 50)
-print(f"Counties checked: {len(COUNTIES)}")
-print(f"Records retrieved: {total_retrieved}")
-print(f"Unique observations: {len(observations)}")
+# Organize results
+reviewed = []
+unreviewed = []
 
-print("\nNOTABLE BIRD OBSERVATIONS")
-print("=" * 50)
+for bird in observations.values():
 
-for bird in sorted(
-    observations.values(),
+    if bird.get("obsReviewed") is True:
+        reviewed.append(bird)
+    else:
+        unreviewed.append(bird)
+
+# Sort newest observations first
+reviewed.sort(
     key=lambda x: x.get("obsDt", ""),
     reverse=True
-):
+)
 
-    print("-" * 50)
-    print(f"Species: {bird.get('comName', 'Unknown')}")
-    print(f"County: {bird.get('county', 'Unknown')}")
-    print(f"Location: {bird.get('locName', 'Unknown')}")
-    print(f"Date: {bird.get('obsDt', 'Unknown')}")
-    print(f"Observer: {bird.get('userDisplayName', 'Unknown')}")
-    print(f"Checklist: {bird.get('subID', 'Unavailable')}")
+unreviewed.sort(
+    key=lambda x: x.get("obsDt", ""),
+    reverse=True
+)
 
-print("\nBird alert check completed successfully.")
+print("\n" + "=" * 60)
+print("REGIONAL SUMMARY")
+print("=" * 60)
+
+print(f"Counties checked: {len(COUNTIES)}")
+print(f"Total records retrieved: {total_retrieved}")
+print(f"Unique observations: {len(observations)}")
+print(f"Reviewed observations: {len(reviewed)}")
+print(f"Unreviewed observations: {len(unreviewed)}")
+
+# Display observations
+def display_observations(title, records):
+
+    print("\n" + "=" * 60)
+    print(title)
+    print("=" * 60)
+
+    if not records:
+        print("No observations found.")
+        return
+
+    for bird in records:
+
+        print("-" * 60)
+        print(f"Species: {bird.get('comName', 'Unknown')}")
+        print(f"County: {bird.get('county', 'Unknown')}")
+        print(f"Location: {bird.get('locName', 'Unknown')}")
+        print(f"Date: {bird.get('obsDt', 'Unknown')}")
+        print(f"Observer: {bird.get('userDisplayName', 'Unknown')}")
+
+        status = (
+            "Reviewed"
+            if bird.get("obsReviewed") is True
+            else "Not yet reviewed"
+        )
+
+        print(f"Review status: {status}")
+
+        checklist = bird.get("subID")
+
+        if checklist:
+            print(
+                "Checklist: "
+                f"https://ebird.org/checklist/{checklist}"
+            )
+
+# Print reports
+display_observations(
+    "REVIEWED NOTABLE OBSERVATIONS",
+    reviewed
+)
+
+display_observations(
+    "UNREVIEWED NOTABLE OBSERVATIONS",
+    unreviewed
+)
+
+print("\n" + "=" * 60)
+print("BIRD ALERT CHECK COMPLETED SUCCESSFULLY")
+print("=" * 60)
