@@ -1,6 +1,7 @@
 
 import os
 import requests
+from collections import Counter
 
 # ============================================================
 # UPPER CUMBERLAND BIRD ALERT SYSTEM
@@ -29,15 +30,19 @@ HEADERS = {
     "X-eBirdApiToken": API_KEY
 }
 
-LOOKBACK_DAYS = 14
+LOOKBACK_DAYS = 7
 
 observations = {}
-total_retrieved = 0
+county_totals = Counter()
 failed_counties = []
 
-print("=" * 60)
+session = requests.Session()
+session.headers.update(HEADERS)
+
+print("=" * 65)
 print("UPPER CUMBERLAND BIRD ALERT SYSTEM")
-print("=" * 60)
+print("Official eBird Notable Observation Feed")
+print("=" * 65)
 
 # ============================================================
 # RETRIEVE EBIRD NOTABLE OBSERVATIONS
@@ -52,45 +57,57 @@ for county, region in COUNTIES.items():
 
     params = {
         "back": LOOKBACK_DAYS,
-        "detail": "full"
+        "detail": "full",
+        "maxResults": 10000
     }
 
     try:
-        response = requests.get(
+
+        response = session.get(
             url,
-            headers=HEADERS,
             params=params,
-            timeout=30
+            timeout=45
         )
 
         response.raise_for_status()
 
         records = response.json()
-        total_retrieved += len(records)
+
+        if not isinstance(records, list):
+            raise ValueError("Unexpected API response format")
+
+        county_totals[county] = len(records)
 
         print(
-            f"{county}: "
-            f"{len(records)} notable observations"
+            f"{county}: {len(records)} notable observations"
         )
 
         for bird in records:
 
+            checklist_id = bird.get("subID")
+            species_code = bird.get("speciesCode")
+            observation_date = bird.get("obsDt")
+            location_id = bird.get("locId")
+
             key = (
-                bird.get("subID"),
-                bird.get("speciesCode"),
-                bird.get("obsDt"),
-                bird.get("locId")
+                checklist_id,
+                species_code,
+                observation_date,
+                location_id
             )
 
             if key not in observations:
+
                 bird["county"] = county
                 observations[key] = bird
 
-    except requests.RequestException as error:
+    except (requests.RequestException, ValueError) as error:
 
         failed_counties.append(county)
 
-        print(f"ERROR retrieving {county}: {error}")
+        print(
+            f"ERROR retrieving {county}: {error}"
+        )
 
 # ============================================================
 # ORGANIZE OBSERVATIONS
@@ -103,10 +120,10 @@ for bird in observations.values():
 
     if bird.get("obsReviewed") is True:
         reviewed.append(bird)
+
     else:
         unreviewed.append(bird)
 
-# Sort observations by date
 reviewed.sort(
     key=lambda bird: bird.get("obsDt", ""),
     reverse=True
@@ -117,23 +134,55 @@ unreviewed.sort(
     reverse=True
 )
 
+all_observations = reviewed + unreviewed
+
 # ============================================================
 # REGIONAL SUMMARY
 # ============================================================
 
-print("\n" + "=" * 60)
+print("\n" + "=" * 65)
 print("REGIONAL SUMMARY")
-print("=" * 60)
+print("=" * 65)
 
 print(f"Counties requested: {len(COUNTIES)}")
+print(f"Counties successful: {len(COUNTIES) - len(failed_counties)}")
 print(f"Counties failed: {len(failed_counties)}")
-print(f"Total records retrieved: {total_retrieved}")
-print(f"Unique observations: {len(observations)}")
-print(f"Reviewed observations: {len(reviewed)}")
-print(f"Unreviewed observations: {len(unreviewed)}")
+print(f"Reporting window: {LOOKBACK_DAYS} days")
+
+print(
+    f"Total records retrieved: "
+    f"{sum(county_totals.values())}"
+)
+
+print(
+    f"Unique observations: "
+    f"{len(observations)}"
+)
+
+print(
+    f"Reviewed observations: "
+    f"{len(reviewed)}"
+)
+
+print(
+    f"Unreviewed observations: "
+    f"{len(unreviewed)}"
+)
+
+print("\nOBSERVATIONS BY COUNTY")
+print("-" * 65)
+
+for county in COUNTIES:
+
+    print(
+        f"{county}: "
+        f"{county_totals[county]} observations"
+    )
 
 if failed_counties:
-    print("Failed counties:", ", ".join(failed_counties))
+
+    print("\nFAILED COUNTIES:")
+    print(", ".join(failed_counties))
 
 # ============================================================
 # DISPLAY OBSERVATIONS
@@ -141,36 +190,42 @@ if failed_counties:
 
 def display_observations(title, records):
 
-    print("\n" + "=" * 60)
+    print("\n" + "=" * 65)
     print(title)
-    print("=" * 60)
+    print("=" * 65)
 
     if not records:
+
         print("No observations found.")
         return
 
     for bird in records:
 
-        print("-" * 60)
+        print("\n" + "-" * 65)
 
         print(
-            f"Species: "
-            f"{bird.get('comName', 'Unknown')}"
+            f"Species: {bird.get('comName', 'Unknown')}"
         )
 
         print(
-            f"County: "
-            f"{bird.get('county', 'Unknown')}"
+            f"Scientific name: "
+            f"{bird.get('sciName', 'Unknown')}"
         )
 
         print(
-            f"Location: "
-            f"{bird.get('locName', 'Unknown')}"
+            f"County: {bird.get('county', 'Unknown')}"
         )
 
         print(
-            f"Date: "
-            f"{bird.get('obsDt', 'Unknown')}"
+            f"Location: {bird.get('locName', 'Unknown')}"
+        )
+
+        print(
+            f"Date: {bird.get('obsDt', 'Unknown')}"
+        )
+
+        print(
+            f"Count: {bird.get('howMany', 'Not specified')}"
         )
 
         print(
@@ -191,7 +246,7 @@ def display_observations(title, records):
         if checklist:
 
             print(
-                "Checklist: "
+                f"Checklist: "
                 f"https://ebird.org/checklist/{checklist}"
             )
 
@@ -199,6 +254,16 @@ def display_observations(title, records):
 
             print("Checklist: Unavailable")
 
+        if bird.get("lat") is not None and bird.get("lng") is not None:
+
+            print(
+                f"Coordinates: "
+                f"{bird['lat']}, {bird['lng']}"
+            )
+
+# ============================================================
+# DISPLAY REVIEWED AND UNREVIEWED OBSERVATIONS
+# ============================================================
 
 display_observations(
     "REVIEWED NOTABLE OBSERVATIONS",
@@ -214,11 +279,16 @@ display_observations(
 # COMPLETION
 # ============================================================
 
-print("\n" + "=" * 60)
+print("\n" + "=" * 65)
 print("BIRD ALERT CHECK COMPLETED")
-print("=" * 60)
+print("=" * 65)
+
+print(
+    f"Total unique observations: {len(observations)}"
+)
 
 if failed_counties:
+
     raise RuntimeError(
         "Some county requests failed. "
         "Review the errors above."
