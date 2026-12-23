@@ -1,46 +1,97 @@
 
 import os
 import requests
-from datetime import datetime, timezone
 
 API_KEY = os.environ["EBIRD_API_KEY"]
 
-# Putnam County, Tennessee
-REGION = "US-TN-133"
+# Upper Cumberland counties and eBird region codes
+COUNTIES = {
+    "Cannon": "US-TN-015",
+    "Clay": "US-TN-027",
+    "Cumberland": "US-TN-035",
+    "DeKalb": "US-TN-041",
+    "Fentress": "US-TN-049",
+    "Jackson": "US-TN-087",
+    "Macon": "US-TN-111",
+    "Overton": "US-TN-133",
+    "Pickett": "US-TN-137",
+    "Putnam": "US-TN-141",
+    "Smith": "US-TN-159",
+    "Van Buren": "US-TN-175",
+    "Warren": "US-TN-177",
+    "White": "US-TN-185"
+}
 
-url = f"https://api.ebird.org/v2/data/obs/{REGION}/recent/notable"
-
-headers = {
+HEADERS = {
     "X-eBirdApiToken": API_KEY
 }
 
-params = {
-    "back": 14,
-    "detail": "full"
-}
+observations = {}
+total_retrieved = 0
 
-response = requests.get(
-    url,
-    headers=headers,
-    params=params,
-    timeout=30
-)
+print("UPPER CUMBERLAND BIRD ALERT SYSTEM")
+print("=" * 50)
 
-response.raise_for_status()
+for county, region in COUNTIES.items():
 
-observations = response.json()
+    url = (
+        f"https://api.ebird.org/v2/data/obs/"
+        f"{region}/recent/notable"
+    )
 
-print(f"eBird returned {len(observations)} notable observations.")
+    params = {
+        "back": 14,
+        "detail": "full"
+    }
 
-for bird in observations:
-    species = bird.get("comName", "Unknown species")
-    location = bird.get("locName", "Unknown location")
-    date = bird.get("obsDt", "Unknown date")
-    observer = bird.get("userDisplayName", "Unknown observer")
+    response = requests.get(
+        url,
+        headers=HEADERS,
+        params=params,
+        timeout=30
+    )
+
+    response.raise_for_status()
+
+    records = response.json()
+    total_retrieved += len(records)
+
+    print(f"{county}: {len(records)} notable observations")
+
+    for bird in records:
+
+        # Prevent duplicate observations
+        key = (
+            bird.get("subID"),
+            bird.get("speciesCode"),
+            bird.get("obsDt"),
+            bird.get("locId")
+        )
+
+        if key not in observations:
+            bird["county"] = county
+            observations[key] = bird
+
+print("=" * 50)
+print(f"Counties checked: {len(COUNTIES)}")
+print(f"Records retrieved: {total_retrieved}")
+print(f"Unique observations: {len(observations)}")
+
+print("\nNOTABLE BIRD OBSERVATIONS")
+print("=" * 50)
+
+for bird in sorted(
+    observations.values(),
+    key=lambda x: x.get("obsDt", ""),
+    reverse=True
+):
 
     print("-" * 50)
-    print(f"Species: {species}")
-    print(f"Location: {location}")
-    print(f"Date: {date}")
-    print(f"Observer: {observer}")
+    print(f"Species: {bird.get('comName', 'Unknown')}")
+    print(f"County: {bird.get('county', 'Unknown')}")
+    print(f"Location: {bird.get('locName', 'Unknown')}")
+    print(f"Date: {bird.get('obsDt', 'Unknown')}")
+    print(f"Observer: {bird.get('userDisplayName', 'Unknown')}")
     print(f"Checklist: {bird.get('subID', 'Unavailable')}")
+
+print("\nBird alert check completed successfully.")
